@@ -21,6 +21,10 @@
     "./evaluation": {
       "types": "./dist/evaluation.d.ts",
       "require": "./dist/evaluation.js"
+    },
+    "./generator": {
+      "types": "./dist/generator.d.ts",
+      "require": "./dist/generator.js"
     }
   }
 }

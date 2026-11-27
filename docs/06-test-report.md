@@ -110,3 +110,5 @@
 2026-11-27：后台关卡列表改动后`yarn lint`、`yarn typecheck`、`yarn format:check`及`git diff --check`均退出0；127.0.0.1:8080/levels返回开发页HTML，本地API在127.0.0.1:3000监听。创建、筛选及详情点击操作仍待浏览器人工验收；未运行admin构建或后台页面单测。
 
 2026-11-27：S03-06队列基础：首次3文件测试因Vitest无法解析服务端引用的core包导出失败；加入测试环境源码别名后，数据库/备份/任务3文件6项测试通过。接口测试覆盖未授权401、无效预算400、任务创建201、模板修改后快照不变、暂停/恢复/取消及非法状态409。`yarn lint`、`yarn typecheck`、`yarn format:check`、`yarn build:server`退出0。真实开发库第五版迁移前完成备份，迁移后`integrity_check=ok`。未验证Worker执行、运行中控制或重启恢复。
+
+2026-11-27：S03-06 Worker：首次`yarn typecheck`因棋盘尺寸类型不匹配退出2，加入边界验证后通过；`yarn lint`、`yarn typecheck`、`yarn build:server`、`yarn format:check`均退出0。临时磁盘库真实Worker运行50次尝试后状态completed、attempted=50、初步accepted=40；另一临时库运行10×10长任务，运行中暂停后attempted=629，恢复并取消后attempted=1030，最终cancelled。数据库/备份/任务3文件7项测试通过，含中断任务重启后标记failed及失败重试归零。尚未测生产高负载、进程强杀恢复或正式候选入库；本次未构建admin。

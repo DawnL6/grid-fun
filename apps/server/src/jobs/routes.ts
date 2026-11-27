@@ -179,10 +179,10 @@ export function registerGenerationJobRoutes(
     async (request, reply) => {
       if (!requireAdmin(request, reply, database)) return reply;
       const transitions = {
-        pause: { from: ["queued", "queued"], to: "paused" },
-        resume: { from: ["paused", "paused"], to: "queued" },
-        cancel: { from: ["queued", "paused"], to: "cancelled" },
-        retry: { from: ["failed", "failed"], to: "queued" },
+        pause: { from: ["queued", "running", "queued"], to: "paused" },
+        resume: { from: ["paused", "paused", "paused"], to: "queued" },
+        cancel: { from: ["queued", "paused", "running"], to: "cancelled" },
+        retry: { from: ["failed", "failed", "failed"], to: "queued" },
       } as const;
       const transition = transitions[request.body.action];
       const result = database
@@ -193,7 +193,7 @@ export function registerGenerationJobRoutes(
           started_at=CASE WHEN ?='retry' THEN NULL ELSE started_at END,
           failure_reason=CASE WHEN ?='queued' THEN NULL ELSE failure_reason END,
           finished_at=CASE WHEN ?='cancelled' THEN ? ELSE NULL END
-          WHERE id=? AND status IN (?,?)`,
+          WHERE id=? AND status IN (?,?,?)`,
         )
         .run(
           transition.to,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildApp } from "../apps/server/src/app";
 import { createAdmin } from "../apps/server/src/auth/admin";
 import { openDatabase } from "../apps/server/src/db/database";
+import { GenerationJobRunner } from "../apps/server/src/jobs/runner";
 
 describe("persistent generation queue", () => {
   it("snapshots a template and enforces queued job transitions", async () => {
@@ -86,6 +87,27 @@ describe("persistent generation queue", () => {
       expect((await action("pause")).json().status).toBe("paused");
       expect((await action("cancel")).json().status).toBe("cancelled");
       expect((await action("resume")).statusCode).toBe(409);
+      raw
+        .prepare(
+          "UPDATE generation_jobs SET status='failed',attempted=7,accepted=2,failure_reason='test failure' WHERE id=?",
+        )
+        .run(id);
+      expect((await action("retry")).json().status).toBe("queued");
+      expect(
+        raw
+          .prepare(
+            "SELECT attempted,accepted,failure_reason FROM generation_jobs WHERE id=?",
+          )
+          .get(id),
+      ).toMatchObject({ attempted: 0, accepted: 0, failure_reason: null });
+      raw
+        .prepare("UPDATE generation_jobs SET status='running' WHERE id=?")
+        .run(id);
+      expect((await action("pause")).json().status).toBe("paused");
+      raw
+        .prepare("UPDATE generation_jobs SET status='running' WHERE id=?")
+        .run(id);
+      expect((await action("cancel")).json().status).toBe("cancelled");
       expect(
         (
           await app.inject({
@@ -97,6 +119,46 @@ describe("persistent generation queue", () => {
       ).toMatchObject({ total: 1 });
     } finally {
       await app.close();
+      raw.close();
+    }
+  });
+});
+
+describe("generation runner recovery", () => {
+  it("marks interrupted running jobs failed so they can be retried explicitly", async () => {
+    const { raw } = openDatabase(":memory:");
+    const now = Date.now();
+    const config = JSON.stringify({
+      size: 4,
+      targetDifficulty: 1,
+      durationSeconds: 120,
+      errorLimit: 2,
+    });
+    raw
+      .prepare(
+        "INSERT INTO level_templates(id,name,config_json,version,status,created_at) VALUES ('t','test',?,1,'draft',?)",
+      )
+      .run(config, now);
+    raw
+      .prepare(
+        "INSERT INTO generation_jobs(id,template_id,template_version,config_json,status,max_attempts,created_at,updated_at) VALUES ('j','t',1,?,'running',10,?,?)",
+      )
+      .run(config, now, now);
+    const runner = new GenerationJobRunner(raw, "/unused/worker.js");
+    try {
+      runner.start();
+      expect(
+        raw
+          .prepare(
+            "SELECT status,failure_reason FROM generation_jobs WHERE id='j'",
+          )
+          .get(),
+      ).toMatchObject({
+        status: "failed",
+        failure_reason: "interrupted by service restart",
+      });
+    } finally {
+      await runner.stop();
       raw.close();
     }
   });
