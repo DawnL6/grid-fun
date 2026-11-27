@@ -127,6 +127,27 @@ CREATE TRIGGER level_template_versions_no_delete BEFORE DELETE ON level_template
 BEGIN SELECT RAISE(ABORT,'template version immutable'); END;
 `,
   },
+  {
+    id: "0005_generation_jobs",
+    sql: `
+CREATE TABLE generation_jobs (
+  id TEXT PRIMARY KEY,
+  template_id TEXT NOT NULL REFERENCES level_templates(id),
+  template_version INTEGER NOT NULL CHECK(template_version > 0),
+  config_json TEXT NOT NULL CHECK(json_valid(config_json)),
+  status TEXT NOT NULL CHECK(status IN ('queued','running','paused','cancelled','completed','failed')),
+  max_attempts INTEGER NOT NULL CHECK(max_attempts BETWEEN 1 AND 100000),
+  attempted INTEGER NOT NULL DEFAULT 0 CHECK(attempted >= 0),
+  accepted INTEGER NOT NULL DEFAULT 0 CHECK(accepted >= 0),
+  failure_reason TEXT,
+  created_at INTEGER NOT NULL,
+  started_at INTEGER,
+  finished_at INTEGER,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX generation_jobs_status_created ON generation_jobs(status,created_at);
+`,
+  },
 ] as const;
 
 export function openDatabase(path: string) {

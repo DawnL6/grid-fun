@@ -47,6 +47,26 @@ export const levelTemplateVersions = sqliteTable(
   (table) => [primaryKey({ columns: [table.templateId, table.version] })],
 );
 
+export const generationJobs = sqliteTable("generation_jobs", {
+  id: text("id").primaryKey(),
+  templateId: text("template_id")
+    .notNull()
+    .references(() => levelTemplates.id),
+  templateVersion: integer("template_version").notNull(),
+  configJson: text("config_json").notNull(),
+  status: text("status", {
+    enum: ["queued", "running", "paused", "cancelled", "completed", "failed"],
+  }).notNull(),
+  maxAttempts: integer("max_attempts").notNull(),
+  attempted: integer("attempted").notNull().default(0),
+  accepted: integer("accepted").notNull().default(0),
+  failureReason: text("failure_reason"),
+  createdAt: integer("created_at").notNull(),
+  startedAt: integer("started_at"),
+  finishedAt: integer("finished_at"),
+  updatedAt: integer("updated_at").notNull(),
+});
+
 export const adminSessions = sqliteTable("admin_sessions", {
   id: text("id").primaryKey(),
   adminId: text("admin_id")
