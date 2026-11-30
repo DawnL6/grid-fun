@@ -31,6 +31,10 @@ const router = createRouter({
     { path: "/", component: () => import("./views/Home.vue") },
     { path: "/levels", component: () => import("./views/Levels.vue") },
     { path: "/templates", component: () => import("./views/Templates.vue") },
+    {
+      path: "/generation-jobs",
+      component: () => import("./views/GenerationJobs.vue"),
+    },
     { path: "/login", component: () => import("./views/Login.vue") },
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],

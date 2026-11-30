@@ -19,7 +19,8 @@ async function logout() {
       <nav>
         <RouterLink to="/">概览</RouterLink
         ><RouterLink to="/levels">关卡资源库</RouterLink
-        ><RouterLink to="/templates">关卡模板</RouterLink>
+        ><RouterLink to="/templates">关卡模板</RouterLink
+        ><RouterLink to="/generation-jobs">生成任务</RouterLink>
       </nav>
     </el-aside>
     <el-container>
