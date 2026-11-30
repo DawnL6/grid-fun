@@ -146,3 +146,7 @@
 2026-11-30：最终`yarn format:check`首次发现用户接口文件格式问题退出1；重新格式化后该检查及`git diff --check`退出0。
 
 2026-11-30：本批次本地提交成功；尝试`git push origin main`退出128，GitHub返回`Permission denied (publickey)`，因此远端仍未更新。
+
+2026-11-30：S03-11/13内部服务：`yarn lint`、`yarn typecheck`、`yarn vitest run tests/asset-ledger.test.ts tests/game-verification.test.ts`及`yarn build:server`均退出0。2文件3项测试通过，覆盖非会话归属、错误棋盘、正确棋盘、已关闭会话、同业务键重复发放、不同内容冲突、余额不足时不写入领取及流水。尚未有玩家API、可信操作回放或完整结算集成测试。
+
+2026-11-30：本批次本地提交成功；`git push origin main`退出128，GitHub返回`Permission denied (publickey)`，远端未更新。
