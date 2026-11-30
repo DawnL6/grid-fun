@@ -114,3 +114,5 @@
 2026-11-27：S03-06 Worker：首次`yarn typecheck`因棋盘尺寸类型不匹配退出2，加入边界验证后通过；`yarn lint`、`yarn typecheck`、`yarn build:server`、`yarn format:check`均退出0。临时磁盘库真实Worker运行50次尝试后状态completed、attempted=50、初步accepted=40；另一临时库运行10×10长任务，运行中暂停后attempted=629，恢复并取消后attempted=1030，最终cancelled。数据库/备份/任务3文件7项测试通过，含中断任务重启后标记failed及失败重试归零。尚未测生产高负载、进程强杀恢复或正式候选入库；本次未构建admin。
 
 2026-11-30：质量报告字段与负载门槛改动后，lint、typecheck、服务端构建及数据库/备份/任务3文件7项测试通过；本地开发库第六版迁移成功且生成迁移前备份。报告字段的真实Worker完结值与生产高负载暂缓行为仍待专门验证。
+
+2026-11-30：真实Worker临时磁盘库50次尝试完成，报告accepted=40、多解8、无解0、重复2、预算拒绝0，分类合计50；stop_reason=attempt-limit、generator_version=v1-structural，进程退出0。负载判定函数在低负载返回true、512MB RSS和200ms延迟边界分别返回false，并增加边界测试；尚未做生产压力测试或验证高负载期间的服务响应时间。
