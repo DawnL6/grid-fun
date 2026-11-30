@@ -60,6 +60,16 @@ export const generationJobs = sqliteTable("generation_jobs", {
   maxAttempts: integer("max_attempts").notNull(),
   attempted: integer("attempted").notNull().default(0),
   accepted: integer("accepted").notNull().default(0),
+  rejectedMultiple: integer("rejected_multiple").notNull().default(0),
+  rejectedNoSolution: integer("rejected_no_solution").notNull().default(0),
+  rejectedDuplicate: integer("rejected_duplicate").notNull().default(0),
+  rejectedBudget: integer("rejected_budget").notNull().default(0),
+  stopReason: text("stop_reason", {
+    enum: ["attempt-limit", "timeout", "pause", "cancel"],
+  }),
+  generatorVersion: text("generator_version")
+    .notNull()
+    .default("v1-structural"),
   failureReason: text("failure_reason"),
   createdAt: integer("created_at").notNull(),
   startedAt: integer("started_at"),

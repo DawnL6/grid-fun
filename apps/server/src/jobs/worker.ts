@@ -22,6 +22,18 @@ let rejectedNoSolution = 0;
 let rejectedDuplicate = 0;
 let rejectedBudget = 0;
 let stopped: "attempt-limit" | "timeout" | "pause" | "cancel" = "attempt-limit";
+function report(type: "progress" | "done") {
+  parentPort?.postMessage({
+    type,
+    attempted,
+    accepted,
+    rejectedMultiple,
+    rejectedNoSolution,
+    rejectedDuplicate,
+    rejectedBudget,
+    ...(type === "done" ? { stopped } : {}),
+  });
+}
 
 for (; attempted < input.attempts; ) {
   const signal = Atomics.load(control, 0);
@@ -49,17 +61,6 @@ for (; attempted < input.attempts; ) {
     else if (result.count === 2) rejectedMultiple++;
     else accepted++;
   }
-  if (attempted % 25 === 0)
-    parentPort?.postMessage({ type: "progress", attempted, accepted });
+  if (attempted % 25 === 0) report("progress");
 }
-
-parentPort?.postMessage({
-  type: "done",
-  attempted,
-  accepted,
-  rejectedMultiple,
-  rejectedNoSolution,
-  rejectedDuplicate,
-  rejectedBudget,
-  stopped,
-});
+report("done");

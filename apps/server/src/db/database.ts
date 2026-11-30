@@ -148,6 +148,17 @@ CREATE TABLE generation_jobs (
 CREATE INDEX generation_jobs_status_created ON generation_jobs(status,created_at);
 `,
   },
+  {
+    id: "0006_generation_job_report",
+    sql: `
+ALTER TABLE generation_jobs ADD COLUMN rejected_multiple INTEGER NOT NULL DEFAULT 0 CHECK(rejected_multiple >= 0);
+ALTER TABLE generation_jobs ADD COLUMN rejected_no_solution INTEGER NOT NULL DEFAULT 0 CHECK(rejected_no_solution >= 0);
+ALTER TABLE generation_jobs ADD COLUMN rejected_duplicate INTEGER NOT NULL DEFAULT 0 CHECK(rejected_duplicate >= 0);
+ALTER TABLE generation_jobs ADD COLUMN rejected_budget INTEGER NOT NULL DEFAULT 0 CHECK(rejected_budget >= 0);
+ALTER TABLE generation_jobs ADD COLUMN stop_reason TEXT CHECK(stop_reason IS NULL OR stop_reason IN ('attempt-limit','timeout','pause','cancel'));
+ALTER TABLE generation_jobs ADD COLUMN generator_version TEXT NOT NULL DEFAULT 'v1-structural';
+`,
+  },
 ] as const;
 
 export function openDatabase(path: string) {

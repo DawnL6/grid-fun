@@ -18,6 +18,12 @@ type JobRow = {
   max_attempts: number;
   attempted: number;
   accepted: number;
+  rejected_multiple: number;
+  rejected_no_solution: number;
+  rejected_duplicate: number;
+  rejected_budget: number;
+  stop_reason: string | null;
+  generator_version: string;
   failure_reason: string | null;
   created_at: number;
   started_at: number | null;
@@ -35,6 +41,12 @@ function view(row: JobRow) {
     maxAttempts: row.max_attempts,
     attempted: row.attempted,
     accepted: row.accepted,
+    rejectedMultiple: row.rejected_multiple,
+    rejectedNoSolution: row.rejected_no_solution,
+    rejectedDuplicate: row.rejected_duplicate,
+    rejectedBudget: row.rejected_budget,
+    stopReason: row.stop_reason,
+    generatorVersion: row.generator_version,
     failureReason: row.failure_reason,
     createdAt: row.created_at,
     startedAt: row.started_at,
@@ -190,6 +202,11 @@ export function registerGenerationJobRoutes(
           `UPDATE generation_jobs SET status=?,updated_at=?,
           attempted=CASE WHEN ?='retry' THEN 0 ELSE attempted END,
           accepted=CASE WHEN ?='retry' THEN 0 ELSE accepted END,
+          rejected_multiple=CASE WHEN ?='retry' THEN 0 ELSE rejected_multiple END,
+          rejected_no_solution=CASE WHEN ?='retry' THEN 0 ELSE rejected_no_solution END,
+          rejected_duplicate=CASE WHEN ?='retry' THEN 0 ELSE rejected_duplicate END,
+          rejected_budget=CASE WHEN ?='retry' THEN 0 ELSE rejected_budget END,
+          stop_reason=CASE WHEN ?='queued' THEN NULL ELSE stop_reason END,
           started_at=CASE WHEN ?='retry' THEN NULL ELSE started_at END,
           failure_reason=CASE WHEN ?='queued' THEN NULL ELSE failure_reason END,
           finished_at=CASE WHEN ?='cancelled' THEN ? ELSE NULL END
@@ -200,6 +217,11 @@ export function registerGenerationJobRoutes(
           Date.now(),
           request.body.action,
           request.body.action,
+          request.body.action,
+          request.body.action,
+          request.body.action,
+          request.body.action,
+          transition.to,
           request.body.action,
           transition.to,
           transition.to,
