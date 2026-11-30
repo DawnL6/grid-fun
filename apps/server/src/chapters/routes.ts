@@ -44,6 +44,79 @@ export function registerChapterRoutes(
   app: FastifyInstance,
   database: Database.Database,
 ) {
+  app.get("/api/v1/chapters", { schema: { tags: ["chapters"] } }, async () => {
+    const rows = database
+      .prepare(
+        `SELECT c.*,COUNT(cl.id) AS level_count FROM chapters c
+      JOIN chapter_levels cl ON cl.chapter_id=c.id AND cl.status='published'
+      JOIN levels l ON l.id=cl.level_id AND l.status='published'
+      WHERE c.status='published' GROUP BY c.id ORDER BY c.sort_order,c.id`,
+      )
+      .all() as (ChapterRow & { level_count: number })[];
+    return {
+      items: rows.map((row) => ({ ...view(row), levelCount: row.level_count })),
+    };
+  });
+
+  app.get<{
+    Querystring: { chapterId: string; page?: number; pageSize?: number };
+  }>(
+    "/api/v1/classic/levels",
+    {
+      schema: {
+        tags: ["chapters"],
+        querystring: {
+          type: "object",
+          additionalProperties: false,
+          required: ["chapterId"],
+          properties: {
+            chapterId: { type: "string", minLength: 1 },
+            page: { type: "integer", minimum: 1 },
+            pageSize: { type: "integer", minimum: 1, maximum: 100 },
+          },
+        },
+      },
+    },
+    async (request) => {
+      const { chapterId } = request.query;
+      const page = request.query.page ?? 1;
+      const pageSize = request.query.pageSize ?? 20;
+      const from = `FROM chapter_levels cl JOIN chapters c ON c.id=cl.chapter_id
+        JOIN levels l ON l.id=cl.level_id WHERE c.id=? AND c.status='published'
+        AND cl.status='published' AND l.status='published'`;
+      const total = (
+        database.prepare(`SELECT COUNT(*) AS n ${from}`).get(chapterId) as {
+          n: number;
+        }
+      ).n;
+      const rows = database
+        .prepare(
+          `SELECT cl.level_id AS id,cl.classic_sequence AS sequence,l.size,l.regions_json AS regionsJson,l.star_rules_json AS starRulesJson,l.rule_version AS ruleVersion ${from} ORDER BY cl.classic_sequence LIMIT ? OFFSET ?`,
+        )
+        .all(chapterId, pageSize, (page - 1) * pageSize) as {
+        id: string;
+        sequence: number;
+        size: number;
+        regionsJson: string;
+        starRulesJson: string;
+        ruleVersion: number;
+      }[];
+      return {
+        items: rows.map((row) => ({
+          id: row.id,
+          sequence: row.sequence,
+          size: row.size,
+          regions: JSON.parse(row.regionsJson) as unknown,
+          starRules: JSON.parse(row.starRulesJson) as unknown,
+          ruleVersion: row.ruleVersion,
+        })),
+        total,
+        page,
+        pageSize,
+      };
+    },
+  );
+
   app.post<{
     Body: { name: string; coverUrl?: string; recommendedThemeId?: string };
   }>(
@@ -96,6 +169,58 @@ export function registerChapterRoutes(
         .prepare("SELECT * FROM chapters ORDER BY sort_order,id")
         .all() as ChapterRow[];
       return { items: rows.map(view) };
+    },
+  );
+
+  app.put<{ Body: { chapterIds: string[] } }>(
+    "/api/v1/admin/chapters/order",
+    {
+      schema: {
+        tags: ["admin-chapters"],
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["chapterIds"],
+          properties: {
+            chapterIds: {
+              type: "array",
+              uniqueItems: true,
+              items: { type: "string", minLength: 1, maxLength: 128 },
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!requireAdmin(request, reply, database)) return reply;
+      const rows = database
+        .prepare("SELECT id,status,sort_order FROM chapters")
+        .all() as { id: string; status: string; sort_order: number }[];
+      const ids = request.body.chapterIds;
+      if (
+        rows.length !== ids.length ||
+        ids.some((id) => !rows.some((row) => row.id === id))
+      )
+        return reply.code(400).send({
+          code: "INVALID_CHAPTER_ORDER",
+          message: "Provide every chapter exactly once",
+          requestId: request.id,
+        });
+      if (rows.some((row) => row.status !== "draft"))
+        return reply.code(409).send({
+          code: "CHAPTER_LOCKED",
+          message: "Only draft chapters can be reordered",
+          requestId: request.id,
+        });
+      database.transaction(() => {
+        const update = database.prepare(
+          "UPDATE chapters SET sort_order=? WHERE id=?",
+        );
+        const offset = Math.max(0, ...rows.map((row) => row.sort_order));
+        ids.forEach((id, index) => update.run(offset + index + 1, id));
+        ids.forEach((id, index) => update.run(index + 1, id));
+      })();
+      return { chapterIds: ids };
     },
   );
 

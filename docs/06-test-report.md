@@ -128,3 +128,7 @@
 2026-11-30：S03-09章节草稿：`yarn lint`、`yarn typecheck`、`yarn build:server`退出0；章节/数据库/备份3文件6项测试通过。验证未授权401、重名409、顺序替换、缺失关卡404且原映射保留、已发布映射替换409及数据库删除触发器。真实开发库第七版迁移前备份成功并应用迁移；后台界面未开发。
 
 2026-11-30：章节后台页：`yarn lint`、`yarn typecheck`、`yarn format:check`退出0；127.0.0.1:8080/chapters返回开发页HTML，127.0.0.1:3000健康检查返回ok。创建、编辑、选关与排序点击路径尚未人工验收；按用户约定未构建admin或新增页面单测。
+
+2026-11-30：章节批次首次Prettier检查因新接口括号缺失退出2，修正后格式化通过。随后`yarn lint`、`yarn typecheck`、`yarn vitest run tests/chapters.test.ts`及`yarn build:server`均退出0；章节测试1项通过，覆盖草稿换序、无效顺序400、发布后换序409、公开目录过滤、分页及不返回答案。管理后台页面尚未实际点击验收；按用户约定未构建admin或新增后台页面单测。
+
+2026-11-30：本批次已创建本地提交。尝试`git push origin main`退出128：`git@github.com: Permission denied (publickey)`，因此远端未更新；当前执行环境无法使用个人SSH密钥。

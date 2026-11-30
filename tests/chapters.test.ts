@@ -35,6 +35,38 @@ describe("chapter draft mapping", () => {
       });
       expect(created.statusCode).toBe(201);
       const id = created.json().id as string;
+      const second = await app.inject({
+        method: "POST",
+        url: base,
+        headers,
+        payload: { name: "第二章" },
+      });
+      const secondId = second.json().id as string;
+      expect(
+        (
+          await app.inject({
+            method: "PUT",
+            url: `${base}/order`,
+            headers,
+            payload: { chapterIds: [secondId, id] },
+          })
+        ).statusCode,
+      ).toBe(200);
+      expect(
+        (await app.inject({ method: "GET", url: base, headers }))
+          .json()
+          .items.map((item: { id: string }) => item.id),
+      ).toEqual([secondId, id]);
+      expect(
+        (
+          await app.inject({
+            method: "PUT",
+            url: `${base}/order`,
+            headers,
+            payload: { chapterIds: [id] },
+          })
+        ).statusCode,
+      ).toBe(400);
       expect(
         (
           await app.inject({
@@ -86,6 +118,42 @@ describe("chapter draft mapping", () => {
           .run(),
       ).toThrow(/immutable/);
       raw.prepare("UPDATE chapters SET status='published' WHERE id=?").run(id);
+      raw
+        .prepare(
+          "UPDATE levels SET status='published',locked=1 WHERE id='second-level'",
+        )
+        .run();
+      expect(
+        (await app.inject({ method: "GET", url: "/api/v1/chapters" }))
+          .json()
+          .items.map((item: { id: string }) => item.id),
+      ).toEqual([id]);
+      const catalog = await app.inject({
+        method: "GET",
+        url: `/api/v1/classic/levels?chapterId=${id}`,
+      });
+      expect(catalog.statusCode).toBe(200);
+      expect(catalog.json().total).toBe(1);
+      expect(catalog.body).not.toContain("solution");
+      expect(catalog.json().items[0].id).toBe("second-level");
+      expect(
+        (
+          await app.inject({
+            method: "GET",
+            url: `/api/v1/classic/levels?chapterId=${id}&page=2&pageSize=1`,
+          })
+        ).json().items,
+      ).toEqual([]);
+      expect(
+        (
+          await app.inject({
+            method: "PUT",
+            url: `${base}/order`,
+            headers,
+            payload: { chapterIds: [id, secondId] },
+          })
+        ).statusCode,
+      ).toBe(409);
       expect(
         (
           await app.inject({

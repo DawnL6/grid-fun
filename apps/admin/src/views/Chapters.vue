@@ -27,6 +27,8 @@ const selected = ref<ChapterDetail | null>(null);
 const form = ref({ name: "", coverUrl: "", recommendedThemeId: "" });
 const levelIds = ref<string[]>([]);
 const addLevelId = ref("");
+const levelSearch = ref("");
+const levelTotal = ref(0);
 
 function failure(cause: unknown) {
   const result = cause as { response?: { data?: { code?: string } } };
@@ -35,6 +37,8 @@ function failure(cause: unknown) {
   if (code === "LEVEL_ALREADY_ASSIGNED") return "关卡已分配到其他章节。";
   if (code === "LEVEL_NOT_FOUND") return "所选关卡不存在。";
   if (code === "CHAPTER_LOCKED") return "已发布章节或映射不能修改。";
+  if (code === "INVALID_CHAPTER_ORDER")
+    return "章节顺序与现有章节不一致，请刷新后重试。";
   return "操作失败，请检查服务状态后重试。";
 }
 
@@ -92,19 +96,53 @@ async function openMapping(chapter: Chapter) {
   error.value = "";
   message.value = "";
   try {
-    const [detail, levels] = await Promise.all([
-      api.get<ChapterDetail>(`/admin/chapters/${chapter.id}`),
-      api.get<{ items: Level[] }>("/admin/levels", {
-        params: { page: 1, pageSize: 100 },
-      }),
-    ]);
+    const detail = await api.get<ChapterDetail>(
+      `/admin/chapters/${chapter.id}`,
+    );
     selected.value = detail.data;
     levelIds.value = detail.data.levels.map((item) => item.levelId);
-    availableLevels.value = levels.data.items;
+    levelSearch.value = "";
+    await searchLevels();
     addLevelId.value = "";
     mappingOpen.value = true;
   } catch (cause) {
     error.value = failure(cause);
+  }
+}
+
+async function searchLevels() {
+  try {
+    const levels = await api.get<{ items: Level[]; total: number }>(
+      "/admin/levels",
+      {
+        params: {
+          page: 1,
+          pageSize: 100,
+          keyword: levelSearch.value.trim() || undefined,
+        },
+      },
+    );
+    availableLevels.value = levels.data.items;
+    levelTotal.value = levels.data.total;
+    message.value = "";
+  } catch (cause) {
+    message.value = failure(cause);
+  }
+}
+
+async function moveChapter(index: number, offset: number) {
+  const next = chapters.value.map((chapter) => chapter.id);
+  const target = index + offset;
+  if (target < 0 || target >= next.length || busy.value) return;
+  [next[index], next[target]] = [next[target], next[index]];
+  busy.value = true;
+  try {
+    await api.put("/admin/chapters/order", { chapterIds: next });
+    await load();
+  } catch (cause) {
+    error.value = failure(cause);
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -162,8 +200,28 @@ onMounted(load);
     <el-table-column prop="sortOrder" label="顺序" width="80" />
     <el-table-column prop="name" label="章节名称" min-width="180" />
     <el-table-column prop="status" label="状态" width="100" />
-    <el-table-column label="操作" width="180">
+    <el-table-column label="操作" width="300">
       <template #default="scope">
+        <el-button
+          link
+          :disabled="
+            busy ||
+            chapters.some((item) => item.status !== 'draft') ||
+            scope.$index === 0
+          "
+          @click="moveChapter(scope.$index, -1)"
+          >上移</el-button
+        >
+        <el-button
+          link
+          :disabled="
+            busy ||
+            chapters.some((item) => item.status !== 'draft') ||
+            scope.$index === chapters.length - 1
+          "
+          @click="moveChapter(scope.$index, 1)"
+          >下移</el-button
+        >
         <el-button
           link
           :disabled="scope.row.status !== 'draft'"
@@ -219,6 +277,19 @@ onMounted(load);
       class="alert"
     />
     <p>当前只保存章节内的草稿顺序；正式经典序号待发布时确定。</p>
+    <div v-if="selected?.status === 'draft'" class="add-row">
+      <el-input
+        v-model="levelSearch"
+        placeholder="输入关卡 ID 搜索全部关卡"
+        maxlength="64"
+        clearable
+        @keyup.enter="searchLevels"
+      />
+      <el-button @click="searchLevels">搜索</el-button>
+    </div>
+    <p v-if="selected?.status === 'draft' && levelTotal > 100">
+      找到 {{ levelTotal }} 条，显示前 100 条；输入关卡 ID 可缩小范围。
+    </p>
     <div v-if="selected?.status === 'draft'" class="add-row">
       <el-select
         v-model="addLevelId"
