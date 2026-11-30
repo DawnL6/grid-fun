@@ -46,6 +46,10 @@ const formError = ref("");
 const regionText = ref("");
 const durationSeconds = ref(120);
 const errorLimit = ref(2);
+const transferOpen = ref(false);
+const transferText = ref("");
+const transferring = ref(false);
+const transferMessage = ref("");
 async function load() {
   loading.value = true;
   error.value = "";
@@ -242,11 +246,71 @@ async function createDraft() {
     saving.value = false;
   }
 }
+async function exportPage() {
+  if (!items.value.length || transferring.value) return;
+  transferring.value = true;
+  error.value = "";
+  try {
+    const response = await api.post("/admin/levels/export", {
+      ids: items.value.map((item) => item.id),
+    });
+    const blob = new globalThis.Blob([JSON.stringify(response.data, null, 2)], {
+      type: "application/json",
+    });
+    const url = globalThis.URL.createObjectURL(blob);
+    const link = globalThis.document.createElement("a");
+    link.href = url;
+    link.download = `gridfun-levels-page-${page.value}.json`;
+    globalThis.document.body.appendChild(link);
+    link.click();
+    link.remove();
+    globalThis.setTimeout(() => globalThis.URL.revokeObjectURL(url), 1000);
+  } catch {
+    error.value = "导出失败，请稍后重试。";
+  } finally {
+    transferring.value = false;
+  }
+}
+async function importJson() {
+  if (transferring.value) return;
+  let document: unknown;
+  try {
+    document = JSON.parse(transferText.value);
+  } catch {
+    transferMessage.value = "JSON 格式不正确。";
+    return;
+  }
+  transferring.value = true;
+  transferMessage.value = "";
+  try {
+    const response = await api.post<{ created: { id: string }[] }>(
+      "/admin/levels/import",
+      document,
+      { timeout: 35000 },
+    );
+    transferMessage.value = `已导入 ${response.data.created.length} 道草稿关卡。`;
+    transferText.value = "";
+    page.value = 1;
+    await load();
+  } catch (cause) {
+    const failure = cause as { response?: { data?: { message?: string } } };
+    transferMessage.value =
+      failure.response?.data?.message || "导入失败，请检查内容。";
+  } finally {
+    transferring.value = false;
+  }
+}
 </script>
 <template>
   <div class="heading">
     <h1>关卡资源库</h1>
-    <el-button type="primary" @click="openCreate">手动创建草稿</el-button>
+    <div class="heading-actions">
+      <el-button :disabled="!items.length || transferring" @click="exportPage"
+        >导出本页 JSON</el-button
+      >
+      <el-button @click="transferOpen = true">导入 JSON</el-button>
+      <el-button type="primary" @click="openCreate">手动创建草稿</el-button>
+    </div>
   </div>
   <el-form inline>
     <el-form-item label="关键词"
@@ -389,6 +453,33 @@ async function createDraft() {
     </template>
   </el-dialog>
   <el-dialog
+    v-model="transferOpen"
+    title="导入关卡 JSON"
+    width="min(720px, 94vw)"
+  >
+    <p>
+      粘贴格有趣导出文件的内容。全部关卡会重新校验；任一题失败则整批不写入。
+    </p>
+    <el-alert
+      v-if="transferMessage"
+      :title="transferMessage"
+      type="info"
+      :closable="false"
+    />
+    <el-input
+      v-model="transferText"
+      type="textarea"
+      :rows="14"
+      placeholder="粘贴导出的 JSON 内容"
+    />
+    <template #footer>
+      <el-button @click="transferOpen = false">关闭</el-button>
+      <el-button type="primary" :loading="transferring" @click="importJson"
+        >验证并导入草稿</el-button
+      >
+    </template>
+  </el-dialog>
+  <el-dialog
     v-model="createOpen"
     title="手动创建关卡草稿"
     width="min(680px, 94vw)"
@@ -430,6 +521,11 @@ async function createDraft() {
   justify-content: space-between;
   align-items: center;
   gap: 16px;
+}
+.heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .region-grid {
   display: grid;

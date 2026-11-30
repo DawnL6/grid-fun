@@ -7,6 +7,7 @@ import { registerAdminRoutes } from "./auth/routes.js";
 import { registerLevelRoutes } from "./levels/routes.js";
 import { registerTemplateRoutes } from "./levels/templates.js";
 import { registerGenerationJobRoutes } from "./jobs/routes.js";
+import { registerLevelTransferRoutes } from "./levels/transfer.js";
 
 const errorSchema = {
   type: "object",
@@ -100,6 +101,7 @@ export async function buildApp(options: { database?: Database.Database } = {}) {
   if (options.database) {
     registerAdminRoutes(app, options.database);
     registerLevelRoutes(app, options.database);
+    registerLevelTransferRoutes(app, options.database);
     registerTemplateRoutes(app, options.database);
     registerGenerationJobRoutes(app, options.database);
   }

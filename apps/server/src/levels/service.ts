@@ -9,11 +9,18 @@ export type DraftInput = { regions: RegionMatrix; starRules: StarConfig };
 export type DraftResult =
   | { ok: true; id: string; size: number }
   | { ok: false; status: 409 | 422; code: string; message: string };
+export type ValidatedDraft = {
+  size: number;
+  regions: RegionMatrix;
+  solution: NonNullable<ReturnType<typeof solve>["first"]>;
+  starRules: StarConfig;
+  canonical: string;
+};
+export type ValidationResult =
+  | { ok: true; draft: ValidatedDraft }
+  | Extract<DraftResult, { ok: false }>;
 
-export function createLevelDraft(
-  database: Database.Database,
-  input: DraftInput,
-): DraftResult {
+export function validateLevelDraft(input: DraftInput): ValidationResult {
   let board;
   try {
     board = createBoard(input.regions);
@@ -49,14 +56,30 @@ export function createLevelDraft(
       message: "Board must have exactly one solution",
     };
 
-  const canonical = canonicalRegions(board.regions);
+  return {
+    ok: true,
+    draft: {
+      size: board.size,
+      regions: board.regions,
+      solution: search.first,
+      starRules: input.starRules,
+      canonical: canonicalRegions(board.regions),
+    },
+  };
+}
+
+export function persistValidatedDraft(
+  database: Database.Database,
+  draft: ValidatedDraft,
+): DraftResult {
   return database.transaction((): DraftResult => {
     const existing = database
       .prepare("SELECT regions_json FROM levels")
       .all() as { regions_json: string }[];
     if (
       existing.some(
-        (row) => canonicalRegions(JSON.parse(row.regions_json)) === canonical,
+        (row) =>
+          canonicalRegions(JSON.parse(row.regions_json)) === draft.canonical,
       )
     )
       return {
@@ -74,13 +97,21 @@ export function createLevelDraft(
       )
       .run(
         id,
-        board.size,
-        JSON.stringify(board.regions),
-        JSON.stringify(search.first),
-        JSON.stringify(input.starRules),
-        input.starRules.ruleVersion,
+        draft.size,
+        JSON.stringify(draft.regions),
+        JSON.stringify(draft.solution),
+        JSON.stringify(draft.starRules),
+        draft.starRules.ruleVersion,
         Date.now(),
       );
-    return { ok: true, id, size: board.size };
+    return { ok: true, id, size: draft.size };
   })();
+}
+
+export function createLevelDraft(
+  database: Database.Database,
+  input: DraftInput,
+): DraftResult {
+  const result = validateLevelDraft(input);
+  return result.ok ? persistValidatedDraft(database, result.draft) : result;
 }
