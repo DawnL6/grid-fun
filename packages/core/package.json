@@ -25,6 +25,10 @@
     "./generator": {
       "types": "./dist/generator.d.ts",
       "require": "./dist/generator.js"
+    },
+    "./difficulty": {
+      "types": "./dist/difficulty.d.ts",
+      "require": "./dist/difficulty.js"
     }
   }
 }

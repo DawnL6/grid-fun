@@ -2,6 +2,8 @@ import type Database from "better-sqlite3";
 import type { FastifyInstance } from "fastify";
 import { requireAdmin } from "../auth/routes.js";
 import { createLevelDraft, type DraftInput } from "./service.js";
+import { createBoard } from "@grid-fun/core/board";
+import { analyzeDifficulty } from "@grid-fun/core/difficulty";
 
 type LevelSummary = {
   id: string;
@@ -15,6 +17,7 @@ type LevelDetail = LevelSummary & {
   star_rules_json: string;
   rule_version: number;
 };
+type PreviewRow = LevelDetail & { solution_json: string };
 
 const summarySchema = {
   type: "object",
@@ -251,6 +254,46 @@ export function registerLevelRoutes(
         regions: JSON.parse(row.regions_json),
         starRules: JSON.parse(row.star_rules_json),
         ruleVersion: row.rule_version,
+      };
+    },
+  );
+
+  app.get<{ Params: { id: string } }>(
+    "/api/v1/admin/levels/:id/preview",
+    {
+      schema: {
+        tags: ["admin-levels"],
+        params: {
+          type: "object",
+          required: ["id"],
+          properties: { id: { type: "string", minLength: 1, maxLength: 128 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!requireAdmin(request, reply, database)) return reply;
+      const row = database
+        .prepare(
+          "SELECT id,size,status,locked,created_at,regions_json,solution_json,star_rules_json,rule_version FROM levels WHERE id=?",
+        )
+        .get(request.params.id) as PreviewRow | undefined;
+      if (!row)
+        return reply.code(404).send({
+          code: "NOT_FOUND",
+          message: "Level not found",
+          requestId: request.id,
+        });
+      const regions = JSON.parse(row.regions_json) as number[][];
+      const difficulty = analyzeDifficulty(createBoard(regions));
+      return {
+        id: row.id,
+        size: row.size,
+        status: row.status,
+        regions,
+        solution: JSON.parse(row.solution_json),
+        starRules: JSON.parse(row.star_rules_json),
+        ruleVersion: row.rule_version,
+        difficulty,
       };
     },
   );

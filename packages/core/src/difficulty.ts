@@ -8,7 +8,8 @@ export type Deduction = Readonly<{
   position: Position;
 }>;
 export type DifficultyReport = Readonly<{
-  solutionCount: 0 | 1 | 2;
+  solutionCount: 0 | 1 | 2 | null;
+  exhaustive: boolean;
   deductions: readonly Deduction[];
   solvedBySingles: boolean;
   stalled: boolean;
@@ -16,7 +17,11 @@ export type DifficultyReport = Readonly<{
 }>;
 /** Uses only direct singles; no guessing. Further techniques and calibrated levels are pending. */
 export function analyzeDifficulty(board: Board): DifficultyReport {
-  const solutionCount = solve(board).count;
+  const search = solve(board, {
+    maxNodes: 100000,
+    deadlineMs: Date.now() + 2000,
+  });
+  const solutionCount = search.exhaustive ? search.count : null;
   const placed: Position[] = [];
   const eliminated = new Set<string>();
   const deductions: Deduction[] = [];
@@ -69,6 +74,7 @@ export function analyzeDifficulty(board: Board): DifficultyReport {
   const solvedBySingles = solutionCount === 1 && placed.length === board.size;
   return {
     solutionCount,
+    exhaustive: search.exhaustive,
     deductions,
     solvedBySingles,
     stalled: solutionCount === 1 && !solvedBySingles,

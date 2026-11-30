@@ -15,9 +15,22 @@ type Detail = Level & {
   starRules: Record<string, unknown>;
   ruleVersion: number;
 };
+type Preview = {
+  solution: { row: number; column: number }[];
+  difficulty: {
+    solutionCount: number | null;
+    exhaustive: boolean;
+    deductions: unknown[];
+    solvedBySingles: boolean;
+    stalled: boolean;
+    level: null;
+  };
+};
 const items = ref<Level[]>([]);
 const detail = ref<Detail | null>(null);
 const detailOpen = ref(false);
+const preview = ref<Preview | null>(null);
+const previewLoading = ref(false);
 const createOpen = ref(false);
 const saving = ref(false);
 const formError = ref("");
@@ -56,12 +69,31 @@ watch(page, load);
 onMounted(load);
 async function showDetail(item: Level) {
   error.value = "";
+  preview.value = null;
   try {
     detail.value = (await api.get<Detail>(`/admin/levels/${item.id}`)).data;
     detailOpen.value = true;
   } catch {
     error.value = "关卡详情加载失败。";
   }
+}
+async function showPreview() {
+  if (!detail.value || previewLoading.value) return;
+  previewLoading.value = true;
+  try {
+    preview.value = (
+      await api.get<Preview>(`/admin/levels/${detail.value.id}/preview`)
+    ).data;
+  } catch {
+    error.value = "答案预览加载失败。";
+  } finally {
+    previewLoading.value = false;
+  }
+}
+function isAnswer(row: number, column: number) {
+  return preview.value?.solution.some(
+    (position) => position.row === row && position.column === column,
+  );
 }
 function openCreate() {
   regionText.value = "";
@@ -232,15 +264,28 @@ async function createDraft() {
             v-for="(cell, c) in row"
             :key="`${r}-${c}`"
             class="region-cell"
+            :class="{ answer: isAnswer(r, c) }"
             :style="{ background: `hsl(${(cell * 47) % 360} 40% 83%)` }"
-            >{{ cell }}</span
+            >{{ isAnswer(r, c) ? "★" : cell }}</span
           >
         </template>
       </div>
+      <el-button v-if="!preview" :loading="previewLoading" @click="showPreview"
+        >显示答案与推理报告</el-button
+      >
+      <p v-if="preview" class="hint">
+        唯一解：{{ preview.difficulty.solutionCount === 1 ? "是" : "待核对" }}；
+        基础推理步骤：{{ preview.difficulty.deductions.length }}；
+        {{
+          preview.difficulty.solvedBySingles
+            ? "单候选推理可解"
+            : "单候选推理未解出"
+        }}。 正式五级难度尚未评级。
+      </p>
       <h3>星级规则</h3>
       <pre>{{ JSON.stringify(detail.starRules, null, 2) }}</pre>
       <p class="hint">
-        答案不会通过此接口返回；正式预览与试玩将在 S03-07 实现。
+        答案仅在管理员主动请求预览时加载；试玩与发布校验尚未实现。
       </p>
     </template>
   </el-dialog>
@@ -297,6 +342,10 @@ async function createDraft() {
   place-items: center;
   aspect-ratio: 1;
   border: 1px solid #a2aca2;
+}
+.region-cell.answer {
+  font-weight: 700;
+  color: #243b2a;
 }
 pre {
   overflow: auto;
