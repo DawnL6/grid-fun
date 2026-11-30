@@ -140,3 +140,9 @@
 2026-11-30：最终复查首次`yarn format:check`发现章节服务端文件格式问题并退出1；重新格式化后该检查与`git diff --check`均退出0，lint及typecheck亦退出0。
 
 2026-11-30：本批次本地提交创建成功；`git push origin main`退出128，GitHub返回`Permission denied (publickey)`，远端未更新。仓库级SSH命令指向个人密钥，但当前执行环境未完成其认证。
+
+2026-11-30：S03-12管理员用户查询：`yarn lint`、`yarn typecheck`、`yarn vitest run tests/admin-users.test.ts`、`yarn build:server`退出0；1项接口测试通过。覆盖未登录401、玩家编号与状态筛选、分页、成绩/记录/资产摘要、未知用户404、超限分页400，响应不含原始微信OpenID。旧API进程更新后，本地8080/users返回200，未登录3000/api/v1/admin/users返回401。未运行admin构建或后台页面单测，页面搜索/详情点击及真实微信用户数据待验证。
+
+2026-11-30：最终`yarn format:check`首次发现用户接口文件格式问题退出1；重新格式化后该检查及`git diff --check`退出0。
+
+2026-11-30：本批次本地提交成功；尝试`git push origin main`退出128，GitHub返回`Permission denied (publickey)`，因此远端仍未更新。

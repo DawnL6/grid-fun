@@ -20,6 +20,7 @@ async function logout() {
         <RouterLink to="/">概览</RouterLink
         ><RouterLink to="/levels">关卡资源库</RouterLink
         ><RouterLink to="/chapters">章节草稿</RouterLink
+        ><RouterLink to="/users">用户查询</RouterLink
         ><RouterLink to="/templates">关卡模板</RouterLink
         ><RouterLink to="/generation-jobs">生成任务</RouterLink>
       </nav>

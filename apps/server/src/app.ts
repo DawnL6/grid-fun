@@ -9,6 +9,7 @@ import { registerTemplateRoutes } from "./levels/templates.js";
 import { registerGenerationJobRoutes } from "./jobs/routes.js";
 import { registerLevelTransferRoutes } from "./levels/transfer.js";
 import { registerChapterRoutes } from "./chapters/routes.js";
+import { registerAdminUserRoutes } from "./users/admin.js";
 
 const errorSchema = {
   type: "object",
@@ -104,6 +105,7 @@ export async function buildApp(options: { database?: Database.Database } = {}) {
     registerLevelRoutes(app, options.database);
     registerLevelTransferRoutes(app, options.database);
     registerChapterRoutes(app, options.database);
+    registerAdminUserRoutes(app, options.database);
     registerTemplateRoutes(app, options.database);
     registerGenerationJobRoutes(app, options.database);
   }
