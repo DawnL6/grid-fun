@@ -7,6 +7,76 @@ import {
 } from "../apps/server/src/db/database";
 
 describe("chapter draft mapping", () => {
+  it("appends draft candidates by size atomically and reports publication blockers", async () => {
+    const { raw } = openDatabase(":memory:");
+    seedDevelopmentSample(raw);
+    raw.exec(`INSERT INTO levels
+      (id,size,regions_json,solution_json,star_rules_json,rule_version,status,locked,created_at)
+      SELECT 'candidate-2',size,regions_json,solution_json,star_rules_json,rule_version,'draft',0,created_at+1
+      FROM levels WHERE id='dev-tutorial-4x4'`);
+    const app = await buildApp({ database: raw });
+    try {
+      await createAdmin(raw, "owner", "a-strong-test-password-26");
+      const login = await app.inject({
+        method: "POST",
+        url: "/api/v1/admin/auth/login",
+        payload: { username: "owner", password: "a-strong-test-password-26" },
+      });
+      const headers = { authorization: `Bearer ${login.json().token}` };
+      const created = await app.inject({
+        method: "POST",
+        url: "/api/v1/admin/chapters",
+        headers,
+        payload: { name: "候选章" },
+      });
+      const id = created.json().id as string;
+      const append = (size: number, count: number) =>
+        app.inject({
+          method: "POST",
+          url: `/api/v1/admin/chapters/${id}/levels/append`,
+          headers,
+          payload: { size, count },
+        });
+      expect((await append(4, 3)).statusCode).toBe(409);
+      expect(
+        (
+          raw.prepare("SELECT COUNT(*) AS n FROM chapter_levels").get() as {
+            n: number;
+          }
+        ).n,
+      ).toBe(0);
+      const added = await append(4, 2);
+      expect(added.statusCode).toBe(200);
+      expect(added.json().addedLevelIds).toEqual([
+        "dev-tutorial-4x4",
+        "candidate-2",
+      ]);
+      expect((await append(4, 1)).statusCode).toBe(409);
+      const preview = await app.inject({
+        method: "GET",
+        url: `/api/v1/admin/chapters/${id}/publish-preview`,
+        headers,
+      });
+      expect(preview.statusCode).toBe(200);
+      expect(preview.json()).toMatchObject({
+        count: 2,
+        proposedStartSequence: 1,
+        canPublish: false,
+      });
+      expect(preview.json().blockers).toContain("DIFFICULTY_UNCALIBRATED");
+      expect(
+        (
+          await app.inject({
+            method: "GET",
+            url: `/api/v1/admin/chapters/${id}/publish-preview`,
+          })
+        ).statusCode,
+      ).toBe(401);
+    } finally {
+      await app.close();
+      raw.close();
+    }
+  });
   it("reorders drafts atomically and protects published classic mappings", async () => {
     const { raw } = openDatabase(":memory:");
     seedDevelopmentSample(raw);

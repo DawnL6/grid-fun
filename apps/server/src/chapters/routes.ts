@@ -247,6 +247,147 @@ export function registerChapterRoutes(
     },
   );
 
+  app.get<{ Params: { id: string } }>(
+    "/api/v1/admin/chapters/:id/publish-preview",
+    { schema: { tags: ["admin-chapters"], params: paramsSchema } },
+    async (request, reply) => {
+      if (!requireAdmin(request, reply, database)) return reply;
+      const chapter = database
+        .prepare("SELECT * FROM chapters WHERE id=?")
+        .get(request.params.id) as ChapterRow | undefined;
+      if (!chapter)
+        return reply.code(404).send({
+          code: "NOT_FOUND",
+          message: "Chapter not found",
+          requestId: request.id,
+        });
+      const rows = database
+        .prepare(
+          `SELECT cl.position,cl.level_id AS levelId,cl.status AS mappingStatus,
+        l.size,l.status AS levelStatus,l.rule_version AS ruleVersion
+        FROM chapter_levels cl JOIN levels l ON l.id=cl.level_id
+        WHERE cl.chapter_id=? ORDER BY cl.position`,
+        )
+        .all(chapter.id) as {
+        position: number;
+        levelId: string;
+        mappingStatus: string;
+        size: number;
+        levelStatus: string;
+        ruleVersion: number;
+      }[];
+      const blockers: string[] = [];
+      if (chapter.status !== "draft") blockers.push("CHAPTER_NOT_DRAFT");
+      if (rows.length === 0) blockers.push("CHAPTER_EMPTY");
+      if (rows.some((row) => row.levelStatus === "offline"))
+        blockers.push("LEVEL_OFFLINE");
+      if (rows.some((row) => row.mappingStatus !== "draft"))
+        blockers.push("MAPPING_ALREADY_PUBLISHED");
+      // Difficulty analysis currently returns level=null; never claim publishing readiness.
+      blockers.push("DIFFICULTY_UNCALIBRATED");
+      const nextSequence = (
+        database
+          .prepare(
+            "SELECT COALESCE(MAX(classic_sequence),0)+1 AS n FROM chapter_levels",
+          )
+          .get() as { n: number }
+      ).n;
+      return {
+        chapterId: chapter.id,
+        name: chapter.name,
+        count: rows.length,
+        proposedStartSequence: nextSequence,
+        canPublish: false,
+        blockers,
+        items: rows.map((row, index) => ({
+          ...row,
+          proposedSequence: nextSequence + index,
+        })),
+      };
+    },
+  );
+
+  app.post<{ Params: { id: string }; Body: { size: number; count: number } }>(
+    "/api/v1/admin/chapters/:id/levels/append",
+    {
+      schema: {
+        tags: ["admin-chapters"],
+        params: paramsSchema,
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["size", "count"],
+          properties: {
+            size: { type: "integer", minimum: 4, maximum: 10 },
+            count: { type: "integer", minimum: 1, maximum: 100 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!requireAdmin(request, reply, database)) return reply;
+      const chapter = database
+        .prepare("SELECT status FROM chapters WHERE id=?")
+        .get(request.params.id) as { status: string } | undefined;
+      if (!chapter)
+        return reply.code(404).send({
+          code: "NOT_FOUND",
+          message: "Chapter not found",
+          requestId: request.id,
+        });
+      if (chapter.status !== "draft")
+        return reply.code(409).send({
+          code: "CHAPTER_LOCKED",
+          message: "Only draft chapters can be changed",
+          requestId: request.id,
+        });
+      const existing = (
+        database
+          .prepare(
+            "SELECT COUNT(*) AS n FROM chapter_levels WHERE chapter_id=?",
+          )
+          .get(request.params.id) as { n: number }
+      ).n;
+      if (existing + request.body.count > 100)
+        return reply.code(400).send({
+          code: "CHAPTER_CAPACITY",
+          message: "Chapter draft limit is 100 levels",
+          requestId: request.id,
+        });
+      const candidates = database
+        .prepare(
+          `SELECT l.id FROM levels l LEFT JOIN chapter_levels cl ON cl.level_id=l.id
+        WHERE l.size=? AND l.status='draft' AND cl.id IS NULL
+        ORDER BY l.created_at,l.id LIMIT ?`,
+        )
+        .all(request.body.size, request.body.count) as { id: string }[];
+      if (candidates.length < request.body.count)
+        return reply.code(409).send({
+          code: "INSUFFICIENT_LEVELS",
+          message: "Not enough unassigned draft levels",
+          available: candidates.length,
+          requestId: request.id,
+        });
+      database.transaction(() => {
+        const insert = database.prepare(
+          "INSERT INTO chapter_levels(id,chapter_id,level_id,position,status) VALUES (?,?,?,?,'draft')",
+        );
+        candidates.forEach((item, index) =>
+          insert.run(
+            randomUUID(),
+            request.params.id,
+            item.id,
+            existing + index + 1,
+          ),
+        );
+      })();
+      return {
+        chapterId: request.params.id,
+        addedLevelIds: candidates.map((item) => item.id),
+      };
+    },
+  );
+
   app.put<{
     Params: { id: string };
     Body: { name: string; coverUrl?: string; recommendedThemeId?: string };

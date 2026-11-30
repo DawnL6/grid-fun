@@ -132,3 +132,11 @@
 2026-11-30：章节批次首次Prettier检查因新接口括号缺失退出2，修正后格式化通过。随后`yarn lint`、`yarn typecheck`、`yarn vitest run tests/chapters.test.ts`及`yarn build:server`均退出0；章节测试1项通过，覆盖草稿换序、无效顺序400、发布后换序409、公开目录过滤、分页及不返回答案。管理后台页面尚未实际点击验收；按用户约定未构建admin或新增后台页面单测。
 
 2026-11-30：本批次已创建本地提交。尝试`git push origin main`退出128：`git@github.com: Permission denied (publickey)`，因此远端未更新；当前执行环境无法使用个人SSH密钥。
+
+2026-11-30：章节批量草稿与发布预检：`yarn lint`、`yarn typecheck`、`yarn vitest run tests/chapters.test.ts`和`yarn build:server`均退出0；章节测试2项通过。验证候选不足409且映射仍为0、按规格加入2题、再次不足409、预检显示2题及拟定起始序号1且`canPublish=false`、未登录预检401。管理后台点击和真实库存质量仍待验收；按用户约定未构建admin或写后台页面单测。
+
+2026-11-30：本地管理后台和API初次启动均因执行环境禁止监听而退出（8080/3000的`listen EPERM`）；获得本地服务权限后重新启动成功。只读检查`http://127.0.0.1:8080/chapters`和`http://127.0.0.1:3000/api/v1/health`均返回200。浏览器实际点击仍待验收。
+
+2026-11-30：最终复查首次`yarn format:check`发现章节服务端文件格式问题并退出1；重新格式化后该检查与`git diff --check`均退出0，lint及typecheck亦退出0。
+
+2026-11-30：本批次本地提交创建成功；`git push origin main`退出128，GitHub返回`Permission denied (publickey)`，远端未更新。仓库级SSH命令指向个人密钥，但当前执行环境未完成其认证。
