@@ -1,0 +1,308 @@
+<script setup lang="ts">
+import { onMounted, ref } from "vue";
+import { api } from "../api";
+
+type Chapter = {
+  id: string;
+  name: string;
+  coverUrl: string | null;
+  recommendedThemeId: string | null;
+  sortOrder: number;
+  status: string;
+};
+type ChapterDetail = Chapter & {
+  levels: { levelId: string; position: number; status: string }[];
+};
+type Level = { id: string; size: number; status: string };
+
+const chapters = ref<Chapter[]>([]);
+const availableLevels = ref<Level[]>([]);
+const error = ref("");
+const message = ref("");
+const busy = ref(false);
+const editorOpen = ref(false);
+const mappingOpen = ref(false);
+const editing = ref<Chapter | null>(null);
+const selected = ref<ChapterDetail | null>(null);
+const form = ref({ name: "", coverUrl: "", recommendedThemeId: "" });
+const levelIds = ref<string[]>([]);
+const addLevelId = ref("");
+
+function failure(cause: unknown) {
+  const result = cause as { response?: { data?: { code?: string } } };
+  const code = result.response?.data?.code;
+  if (code === "DUPLICATE_CHAPTER") return "章节名称已存在。";
+  if (code === "LEVEL_ALREADY_ASSIGNED") return "关卡已分配到其他章节。";
+  if (code === "LEVEL_NOT_FOUND") return "所选关卡不存在。";
+  if (code === "CHAPTER_LOCKED") return "已发布章节或映射不能修改。";
+  return "操作失败，请检查服务状态后重试。";
+}
+
+async function load() {
+  try {
+    const response = await api.get<{ items: Chapter[] }>("/admin/chapters");
+    chapters.value = response.data.items;
+    error.value = "";
+  } catch (cause) {
+    error.value = failure(cause);
+  }
+}
+
+function openCreate() {
+  editing.value = null;
+  form.value = { name: "", coverUrl: "", recommendedThemeId: "" };
+  message.value = "";
+  editorOpen.value = true;
+}
+
+function openEdit(chapter: Chapter) {
+  editing.value = chapter;
+  form.value = {
+    name: chapter.name,
+    coverUrl: chapter.coverUrl || "",
+    recommendedThemeId: chapter.recommendedThemeId || "",
+  };
+  message.value = "";
+  editorOpen.value = true;
+}
+
+async function saveChapter() {
+  if (busy.value) return;
+  if (!form.value.name.trim()) {
+    message.value = "请输入章节名称。";
+    return;
+  }
+  busy.value = true;
+  message.value = "";
+  try {
+    const payload = { ...form.value, name: form.value.name.trim() };
+    if (editing.value)
+      await api.put(`/admin/chapters/${editing.value.id}`, payload);
+    else await api.post("/admin/chapters", payload);
+    editorOpen.value = false;
+    await load();
+  } catch (cause) {
+    message.value = failure(cause);
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function openMapping(chapter: Chapter) {
+  error.value = "";
+  message.value = "";
+  try {
+    const [detail, levels] = await Promise.all([
+      api.get<ChapterDetail>(`/admin/chapters/${chapter.id}`),
+      api.get<{ items: Level[] }>("/admin/levels", {
+        params: { page: 1, pageSize: 100 },
+      }),
+    ]);
+    selected.value = detail.data;
+    levelIds.value = detail.data.levels.map((item) => item.levelId);
+    availableLevels.value = levels.data.items;
+    addLevelId.value = "";
+    mappingOpen.value = true;
+  } catch (cause) {
+    error.value = failure(cause);
+  }
+}
+
+function addLevel() {
+  if (addLevelId.value && !levelIds.value.includes(addLevelId.value))
+    levelIds.value.push(addLevelId.value);
+  addLevelId.value = "";
+}
+
+function move(index: number, offset: number) {
+  const target = index + offset;
+  if (target < 0 || target >= levelIds.value.length) return;
+  [levelIds.value[index], levelIds.value[target]] = [
+    levelIds.value[target],
+    levelIds.value[index],
+  ];
+}
+
+async function saveMapping() {
+  if (!selected.value || busy.value) return;
+  busy.value = true;
+  message.value = "";
+  try {
+    await api.put(`/admin/chapters/${selected.value.id}/levels`, {
+      levelIds: levelIds.value,
+    });
+    mappingOpen.value = false;
+    await load();
+  } catch (cause) {
+    message.value = failure(cause);
+  } finally {
+    busy.value = false;
+  }
+}
+
+onMounted(load);
+</script>
+
+<template>
+  <div class="heading">
+    <div>
+      <h1>章节草稿</h1>
+      <p>调整草稿章节与关卡顺序。正式经典序号和发布流程尚未接入。</p>
+    </div>
+    <el-button type="primary" @click="openCreate">新建章节</el-button>
+  </div>
+  <el-alert
+    v-if="error"
+    :title="error"
+    type="error"
+    :closable="false"
+    class="alert"
+  />
+  <el-table :data="chapters" border empty-text="暂无章节">
+    <el-table-column prop="sortOrder" label="顺序" width="80" />
+    <el-table-column prop="name" label="章节名称" min-width="180" />
+    <el-table-column prop="status" label="状态" width="100" />
+    <el-table-column label="操作" width="180">
+      <template #default="scope">
+        <el-button
+          link
+          :disabled="scope.row.status !== 'draft'"
+          @click="openEdit(scope.row)"
+          >编辑</el-button
+        >
+        <el-button link @click="openMapping(scope.row)">关卡顺序</el-button>
+      </template>
+    </el-table-column>
+  </el-table>
+
+  <el-dialog
+    v-model="editorOpen"
+    :title="editing ? '编辑章节' : '新建章节'"
+    width="min(560px, 94vw)"
+  >
+    <el-alert
+      v-if="message"
+      :title="message"
+      type="error"
+      :closable="false"
+      class="alert"
+    />
+    <el-form label-width="100px" @submit.prevent="saveChapter">
+      <el-form-item label="名称"
+        ><el-input v-model="form.name" maxlength="80"
+      /></el-form-item>
+      <el-form-item label="封面地址"
+        ><el-input v-model="form.coverUrl" maxlength="500"
+      /></el-form-item>
+      <el-form-item label="推荐主题"
+        ><el-input v-model="form.recommendedThemeId" maxlength="128"
+      /></el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="editorOpen = false">取消</el-button>
+      <el-button type="primary" :loading="busy" @click="saveChapter"
+        >保存草稿</el-button
+      >
+    </template>
+  </el-dialog>
+
+  <el-dialog
+    v-model="mappingOpen"
+    :title="`${selected?.name || ''} · 关卡顺序`"
+    width="min(680px, 94vw)"
+  >
+    <el-alert
+      v-if="message"
+      :title="message"
+      type="error"
+      :closable="false"
+      class="alert"
+    />
+    <p>当前只保存章节内的草稿顺序；正式经典序号待发布时确定。</p>
+    <div v-if="selected?.status === 'draft'" class="add-row">
+      <el-select
+        v-model="addLevelId"
+        placeholder="选择关卡"
+        filterable
+        style="width: 340px"
+      >
+        <el-option
+          v-for="level in availableLevels.filter(
+            (item) => !levelIds.includes(item.id),
+          )"
+          :key="level.id"
+          :label="`${level.id} · ${level.size}×${level.size}`"
+          :value="level.id"
+        />
+      </el-select>
+      <el-button :disabled="!addLevelId" @click="addLevel">添加</el-button>
+    </div>
+    <el-table
+      :data="levelIds.map((id, index) => ({ id, index }))"
+      border
+      empty-text="暂无关卡"
+    >
+      <el-table-column label="位置" width="80">
+        <template #default="scope">{{ scope.row.index + 1 }}</template>
+      </el-table-column>
+      <el-table-column prop="id" label="关卡 ID" />
+      <el-table-column
+        v-if="selected?.status === 'draft'"
+        label="调整"
+        width="180"
+      >
+        <template #default="scope">
+          <el-button
+            link
+            :disabled="scope.row.index === 0"
+            @click="move(scope.row.index, -1)"
+            >上移</el-button
+          >
+          <el-button
+            link
+            :disabled="scope.row.index === levelIds.length - 1"
+            @click="move(scope.row.index, 1)"
+            >下移</el-button
+          >
+          <el-button link @click="levelIds.splice(scope.row.index, 1)"
+            >移除</el-button
+          >
+        </template>
+      </el-table-column>
+    </el-table>
+    <template #footer>
+      <el-button @click="mappingOpen = false">关闭</el-button>
+      <el-button
+        v-if="selected?.status === 'draft'"
+        type="primary"
+        :loading="busy"
+        @click="saveMapping"
+        >保存顺序</el-button
+      >
+    </template>
+  </el-dialog>
+</template>
+
+<style scoped>
+.heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 16px;
+}
+.heading h1 {
+  margin-bottom: 4px;
+}
+.heading p {
+  margin-top: 0;
+  color: #68746b;
+}
+.alert {
+  margin: 12px 0;
+}
+.add-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+</style>

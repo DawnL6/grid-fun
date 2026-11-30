@@ -30,6 +30,7 @@ const router = createRouter({
   routes: [
     { path: "/", component: () => import("./views/Home.vue") },
     { path: "/levels", component: () => import("./views/Levels.vue") },
+    { path: "/chapters", component: () => import("./views/Chapters.vue") },
     { path: "/templates", component: () => import("./views/Templates.vue") },
     {
       path: "/generation-jobs",
