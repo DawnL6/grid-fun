@@ -31,6 +31,15 @@ const detail = ref<Detail | null>(null);
 const detailOpen = ref(false);
 const preview = ref<Preview | null>(null);
 const previewLoading = ref(false);
+const playMode = ref(false);
+const playLoading = ref(false);
+const trialPositions = ref<{ row: number; column: number }[]>([]);
+const playResult = ref<{
+  complete: boolean;
+  placed: number;
+  required: number;
+  conflicts: { first: number; second: number; rules: string[] }[];
+} | null>(null);
 const createOpen = ref(false);
 const saving = ref(false);
 const formError = ref("");
@@ -70,6 +79,9 @@ onMounted(load);
 async function showDetail(item: Level) {
   error.value = "";
   preview.value = null;
+  playMode.value = false;
+  trialPositions.value = [];
+  playResult.value = null;
   try {
     detail.value = (await api.get<Detail>(`/admin/levels/${item.id}`)).data;
     detailOpen.value = true;
@@ -91,9 +103,61 @@ async function showPreview() {
   }
 }
 function isAnswer(row: number, column: number) {
-  return preview.value?.solution.some(
+  return (
+    !playMode.value &&
+    preview.value?.solution.some(
+      (position) => position.row === row && position.column === column,
+    )
+  );
+}
+function isTrial(row: number, column: number) {
+  return trialPositions.value.some(
     (position) => position.row === row && position.column === column,
   );
+}
+function isConflict(row: number, column: number) {
+  const index = trialPositions.value.findIndex(
+    (position) => position.row === row && position.column === column,
+  );
+  return (
+    index >= 0 &&
+    !!playResult.value?.conflicts.some(
+      (conflict) => conflict.first === index || conflict.second === index,
+    )
+  );
+}
+function toggleTrial(row: number, column: number) {
+  if (!playMode.value) return;
+  const index = trialPositions.value.findIndex(
+    (position) => position.row === row && position.column === column,
+  );
+  if (index >= 0) trialPositions.value.splice(index, 1);
+  else trialPositions.value.push({ row, column });
+  playResult.value = null;
+}
+function startTrial() {
+  playMode.value = true;
+  preview.value = null;
+  trialPositions.value = [];
+  playResult.value = null;
+}
+async function checkTrial() {
+  if (!detail.value || playLoading.value) return;
+  playLoading.value = true;
+  try {
+    playResult.value = (
+      await api.post<typeof playResult.value>(
+        `/admin/levels/${detail.value.id}/play-check`,
+        {
+          positions: trialPositions.value,
+        },
+      )
+    ).data;
+  } catch {
+    error.value = "试玩检查失败。";
+  } finally {
+    playLoading.value = false;
+  }
 }
 function openCreate() {
   regionText.value = "";
@@ -246,6 +310,7 @@ async function createDraft() {
   />
   <el-dialog v-model="detailOpen" title="关卡详情" width="min(680px, 94vw)">
     <template v-if="detail">
+      <el-alert v-if="error" :title="error" type="error" :closable="false" />
       <p>
         ID：{{ detail.id }} · {{ detail.size }}×{{ detail.size }} ·
         {{ detail.status }}
@@ -260,19 +325,53 @@ async function createDraft() {
         :style="{ gridTemplateColumns: `repeat(${detail.size}, 1fr)` }"
       >
         <template v-for="(row, r) in detail.regions" :key="r">
-          <span
+          <button
             v-for="(cell, c) in row"
             :key="`${r}-${c}`"
+            type="button"
             class="region-cell"
-            :class="{ answer: isAnswer(r, c) }"
+            :class="{
+              answer: isAnswer(r, c),
+              trial: isTrial(r, c) && playMode,
+              conflict: isConflict(r, c),
+              interactive: playMode,
+            }"
             :style="{ background: `hsl(${(cell * 47) % 360} 40% 83%)` }"
-            >{{ isAnswer(r, c) ? "★" : cell }}</span
+            :aria-label="`第${r + 1}行第${c + 1}列${isTrial(r, c) ? '已放星' : ''}`"
+            @click="toggleTrial(r, c)"
           >
+            {{ (isTrial(r, c) && playMode) || isAnswer(r, c) ? "★" : cell }}
+          </button>
         </template>
       </div>
-      <el-button v-if="!preview" :loading="previewLoading" @click="showPreview"
-        >显示答案与推理报告</el-button
-      >
+      <div class="preview-actions">
+        <el-button v-if="!playMode" @click="startTrial">开始试玩</el-button>
+        <el-button v-if="playMode" :loading="playLoading" @click="checkTrial"
+          >检查当前棋盘</el-button
+        >
+        <el-button v-if="playMode" @click="playMode = false"
+          >结束试玩</el-button
+        >
+        <el-button
+          v-if="!preview && !playMode"
+          :loading="previewLoading"
+          @click="showPreview"
+          >显示答案与推理报告</el-button
+        >
+      </div>
+      <p v-if="playMode" class="hint">
+        点击格子放置或移除星位。试玩不会保存成绩。
+      </p>
+      <p v-if="playMode && playResult" class="hint">
+        已放 {{ playResult.placed }}/{{ playResult.required }} 颗；
+        {{
+          playResult.complete
+            ? "符合全部规则，通关"
+            : playResult.conflicts.length
+              ? `发现 ${playResult.conflicts.length} 处冲突`
+              : "尚未完成"
+        }}。
+      </p>
       <p v-if="preview" class="hint">
         唯一解：{{ preview.difficulty.solutionCount === 1 ? "是" : "待核对" }}；
         基础推理步骤：{{ preview.difficulty.deductions.length }}；
@@ -342,10 +441,28 @@ async function createDraft() {
   place-items: center;
   aspect-ratio: 1;
   border: 1px solid #a2aca2;
+  cursor: default;
+}
+.region-cell.interactive {
+  cursor: pointer;
 }
 .region-cell.answer {
   font-weight: 700;
   color: #243b2a;
+}
+.region-cell.trial {
+  font-weight: 700;
+  color: #1d3925;
+  outline: 2px solid #1d3925;
+}
+.region-cell.conflict {
+  outline: 3px solid #cf3535;
+}
+.preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
 }
 pre {
   overflow: auto;

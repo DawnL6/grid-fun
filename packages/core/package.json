@@ -29,6 +29,10 @@
     "./difficulty": {
       "types": "./dist/difficulty.d.ts",
       "require": "./dist/difficulty.js"
+    },
+    "./rules": {
+      "types": "./dist/rules.d.ts",
+      "require": "./dist/rules.js"
     }
   }
 }

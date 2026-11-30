@@ -4,6 +4,7 @@ import { requireAdmin } from "../auth/routes.js";
 import { createLevelDraft, type DraftInput } from "./service.js";
 import { createBoard } from "@grid-fun/core/board";
 import { analyzeDifficulty } from "@grid-fun/core/difficulty";
+import { findConflicts, isComplete, type Position } from "@grid-fun/core/rules";
 
 type LevelSummary = {
   id: string;
@@ -295,6 +296,71 @@ export function registerLevelRoutes(
         ruleVersion: row.rule_version,
         difficulty,
       };
+    },
+  );
+
+  app.post<{
+    Params: { id: string };
+    Body: { positions: Position[] };
+  }>(
+    "/api/v1/admin/levels/:id/play-check",
+    {
+      schema: {
+        tags: ["admin-levels"],
+        params: {
+          type: "object",
+          required: ["id"],
+          properties: { id: { type: "string", minLength: 1, maxLength: 128 } },
+        },
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["positions"],
+          properties: {
+            positions: {
+              type: "array",
+              maxItems: 10,
+              items: {
+                type: "object",
+                additionalProperties: false,
+                required: ["row", "column"],
+                properties: {
+                  row: { type: "integer", minimum: 0, maximum: 9 },
+                  column: { type: "integer", minimum: 0, maximum: 9 },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!requireAdmin(request, reply, database)) return reply;
+      const row = database
+        .prepare("SELECT regions_json FROM levels WHERE id=?")
+        .get(request.params.id) as { regions_json: string } | undefined;
+      if (!row)
+        return reply.code(404).send({
+          code: "NOT_FOUND",
+          message: "Level not found",
+          requestId: request.id,
+        });
+      const board = createBoard(JSON.parse(row.regions_json));
+      try {
+        const conflicts = findConflicts(board, request.body.positions);
+        return {
+          complete: isComplete(board, request.body.positions),
+          placed: request.body.positions.length,
+          required: board.size,
+          conflicts,
+        };
+      } catch {
+        return reply.code(422).send({
+          code: "INVALID_PLACEMENTS",
+          message: "Positions are outside the board or duplicated",
+          requestId: request.id,
+        });
+      }
     },
   );
 }
