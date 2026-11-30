@@ -77,6 +77,33 @@ export const generationJobs = sqliteTable("generation_jobs", {
   updatedAt: integer("updated_at").notNull(),
 });
 
+export const chapters = sqliteTable("chapters", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  coverUrl: text("cover_url"),
+  recommendedThemeId: text("recommended_theme_id"),
+  sortOrder: integer("sort_order").notNull().unique(),
+  status: text("status", {
+    enum: ["draft", "published", "archived"],
+  }).notNull(),
+  createdAt: integer("created_at").notNull(),
+});
+
+export const chapterLevels = sqliteTable("chapter_levels", {
+  id: text("id").primaryKey(),
+  chapterId: text("chapter_id")
+    .notNull()
+    .references(() => chapters.id),
+  levelId: text("level_id")
+    .notNull()
+    .unique()
+    .references(() => levels.id),
+  position: integer("position").notNull(),
+  classicSequence: integer("classic_sequence").unique(),
+  status: text("status", { enum: ["draft", "published"] }).notNull(),
+  publishedAt: integer("published_at"),
+});
+
 export const adminSessions = sqliteTable("admin_sessions", {
   id: text("id").primaryKey(),
   adminId: text("admin_id")

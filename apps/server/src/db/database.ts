@@ -159,6 +159,36 @@ ALTER TABLE generation_jobs ADD COLUMN stop_reason TEXT CHECK(stop_reason IS NUL
 ALTER TABLE generation_jobs ADD COLUMN generator_version TEXT NOT NULL DEFAULT 'v1-structural';
 `,
   },
+  {
+    id: "0007_chapter_drafts",
+    sql: `
+CREATE TABLE chapters (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  cover_url TEXT,
+  recommended_theme_id TEXT,
+  sort_order INTEGER NOT NULL UNIQUE CHECK(sort_order > 0),
+  status TEXT NOT NULL CHECK(status IN ('draft','published','archived')),
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE chapter_levels (
+  id TEXT PRIMARY KEY,
+  chapter_id TEXT NOT NULL REFERENCES chapters(id),
+  level_id TEXT NOT NULL UNIQUE REFERENCES levels(id),
+  position INTEGER NOT NULL CHECK(position > 0),
+  classic_sequence INTEGER UNIQUE CHECK(classic_sequence IS NULL OR classic_sequence > 0),
+  status TEXT NOT NULL CHECK(status IN ('draft','published')),
+  published_at INTEGER,
+  UNIQUE(chapter_id,position),
+  CHECK(status='draft' OR (classic_sequence IS NOT NULL AND published_at IS NOT NULL))
+);
+CREATE TRIGGER chapter_levels_published_update BEFORE UPDATE ON chapter_levels
+WHEN OLD.status='published' BEGIN SELECT RAISE(ABORT,'published classic mapping immutable'); END;
+CREATE TRIGGER chapter_levels_published_delete BEFORE DELETE ON chapter_levels
+WHEN OLD.status='published' BEGIN SELECT RAISE(ABORT,'published classic mapping immutable'); END;
+CREATE INDEX chapter_levels_chapter_position ON chapter_levels(chapter_id,position);
+`,
+  },
 ] as const;
 
 export function openDatabase(path: string) {
