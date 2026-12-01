@@ -189,6 +189,15 @@ WHEN OLD.status='published' BEGIN SELECT RAISE(ABORT,'published classic mapping 
 CREATE INDEX chapter_levels_chapter_position ON chapter_levels(chapter_id,position);
 `,
   },
+  {
+    id: "0008_save_conflicts",
+    sql: `CREATE TABLE game_save_conflicts (
+      id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES game_sessions(id),
+      base_version INTEGER NOT NULL CHECK(base_version >= 0),
+      payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), created_at INTEGER NOT NULL
+    );
+    CREATE INDEX game_save_conflicts_session ON game_save_conflicts(session_id,created_at);`,
+  },
 ] as const;
 
 export function openDatabase(path: string) {

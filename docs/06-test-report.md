@@ -154,3 +154,7 @@
 2026-12-01：S03-11内部进度事务：lint、typecheck、服务端构建及`tests/game-progress.test.ts`均退出0；1项测试通过，覆盖同会话幂等、越权会话拒绝、跨会话最高星升级和最佳耗时保持。未验证客户端操作回放，不能据此认定正式结算安全。
 
 2026-12-01：本批次本地提交成功；`git push origin main`退出128，返回`Permission denied (publickey)`，远端未更新。
+
+2026-12-01：S03-10内部存档：lint、typecheck、`tests/game-saves.test.ts`及服务端构建退出0；1项测试通过，覆盖版本递增、旧版本冲突留存双副本、跨用户读取拒绝和后续正常保存。迁移0008在内存库执行；真实开发库迁移及玩家冲突选择流程未验证。
+
+2026-12-01：本批次本地提交成功；`git push origin main`退出128，GitHub返回`Permission denied (publickey)`，远端未更新。
