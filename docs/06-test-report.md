@@ -150,3 +150,7 @@
 2026-11-30：S03-11/13内部服务：`yarn lint`、`yarn typecheck`、`yarn vitest run tests/asset-ledger.test.ts tests/game-verification.test.ts`及`yarn build:server`均退出0。2文件3项测试通过，覆盖非会话归属、错误棋盘、正确棋盘、已关闭会话、同业务键重复发放、不同内容冲突、余额不足时不写入领取及流水。尚未有玩家API、可信操作回放或完整结算集成测试。
 
 2026-11-30：本批次本地提交成功；`git push origin main`退出128，GitHub返回`Permission denied (publickey)`，远端未更新。
+
+2026-12-01：S03-11内部进度事务：lint、typecheck、服务端构建及`tests/game-progress.test.ts`均退出0；1项测试通过，覆盖同会话幂等、越权会话拒绝、跨会话最高星升级和最佳耗时保持。未验证客户端操作回放，不能据此认定正式结算安全。
+
+2026-12-01：本批次本地提交成功；`git push origin main`退出128，返回`Permission denied (publickey)`，远端未更新。
